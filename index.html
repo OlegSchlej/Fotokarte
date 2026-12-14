@@ -38,6 +38,8 @@
   .app.zu { grid-template-columns:1fr; } .app.zu aside { display:none; }
   .tg { background:#fff; color:#222; border:2px solid rgba(0,0,0,.2); border-radius:6px; padding:6px 10px; font:600 13px system-ui,sans-serif; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.2); }
   .tg:hover { background:#f2f2f2; }
+  .leaflet-control-attribution.leaflet-control { background:transparent; font-size:9px; color:rgba(0,0,0,.45); padding:0 4px; }
+  .leaflet-control-attribution a { color:inherit; }
   .lbl { background:none; border:0; box-shadow:none; color:var(--muted); font:600 11px system-ui,sans-serif; white-space:nowrap; }
   .lbl::before { display:none; }
   #lb { position:fixed; inset:0; background:rgba(10,10,10,.94); display:none; z-index:2000; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
@@ -114,6 +116,7 @@ const esri = (n, a) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/
 const streets = esri("World_Street_Map", "Karte &copy; Esri, HERE, Garmin, &copy; OpenStreetMap"), sat = esri("World_Imagery", "Bilder &copy; Esri, Maxar, Earthstar Geographics");
 const hybrid = L.layerGroup([esri("World_Imagery", "Bilder &copy; Esri, Maxar"), esri("Reference/World_Boundaries_and_Places", "Grenzen &copy; Esri")]);
 streets.addTo(map);
+map.attributionControl.setPrefix(false);
 L.control.layers({ "Karte": streets, "Satellit": sat, "Satellit mit Grenzen": hybrid }, null, { position: "topleft" }).addTo(map);
 
 const app = document.querySelector(".app"); let zu = false; try { zu = localStorage.getItem("fk-wa-zu") === "1"; } catch (e) {}
