@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fotokarte – Reisen</title>
+<meta name="claude:search" content="Interaktive Weltkarte mit Reisefotos: runde Foto-Marker zeigen, wo jedes Bild entstanden ist, Gruppen werden zu Bündeln mit Zähler zusammengefasst. Seitenleiste mit Orten, Länderfilter und Statistik, Klick auf ein Foto öffnet die Großansicht mit Vor- und Zurück-Blättern. Ähnlich einer Foto-Landkarte oder Reisetagebuch-Map.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<style>
+  :root { color-scheme:light dark; --bg:light-dark(#f6f5f2,#141518); --card:light-dark(#fff,#1d1f23); --fg:light-dark(#1f2328,#e8e9eb); --muted:light-dark(#6b7076,#9aa0a6); --line:light-dark(#e4e2dc,#2c2f35); --accent:light-dark(#2f6fde,#6aa0ff); --chip:light-dark(#eef0f3,#2a2d33);
+    }
+  :root[data-theme=light] { color-scheme:light } :root[data-theme=dark] { color-scheme:dark }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .app { display:grid; grid-template-columns:minmax(0,1fr) 340px; height:100vh; }
+  #map { height:100%; background:#aad3df; }
+  aside { overflow:auto; border-left:1px solid var(--line); background:var(--card); padding:18px 16px 30px; }
+  h1 { font-size:22px; margin:0 0 2px; } .sub { color:var(--muted); font-size:13px; margin:0 0 14px; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+  .st { background:var(--chip); border-radius:10px; padding:8px 10px; } .st b { display:block; font-size:20px; font-variant-numeric:tabular-nums; } .st span { font-size:12px; color:var(--muted); }
+  .years { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:16px; }
+  .years button { font:inherit; font-size:12.5px; padding:4px 11px; border-radius:999px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; min-height:30px; }
+  .years button[aria-pressed=true] { background:var(--fg); color:var(--bg); border-color:var(--fg); }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:6px 0 8px; }
+  .place { display:grid; grid-template-columns:52px 1fr; gap:10px; align-items:center; padding:8px; border-radius:10px; cursor:pointer; }
+  .place:hover, .place:focus-visible { background:var(--chip); outline:none; }
+  .place img { width:52px; height:52px; border-radius:8px; object-fit:cover; }
+  .place b { display:block; font-size:14px; } .place span { font-size:12px; color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:4px; }
+  .grid img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:6px; cursor:zoom-in; display:block; }
+  .ph { width:44px; height:44px; border-radius:50%; border:3px solid #fff; box-shadow:0 2px 6px rgba(0,0,0,.4); background:#ccc center/cover; }
+  .ph.g { border-style:dashed; }
+  .cl { width:54px; height:54px; border-radius:50%; border:3px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,.45); background:#ccc center/cover; position:relative; }
+  .cl i { position:absolute; right:-6px; top:-6px; background:#e34948; color:#fff; font-style:normal; font-size:12px; font-weight:700; min-width:22px; height:22px; line-height:18px; text-align:center; border-radius:11px; border:2px solid #fff; padding:0 4px; }
+  .leaflet-popup-content { margin:10px; } .pop img { width:240px; max-height:300px; object-fit:cover; border-radius:6px; display:block; cursor:zoom-in; } .pop div { font-size:12.5px; color:#555; margin-top:4px; }
+  .pop em { font-style:normal; color:#a05a00; }
+  .app.zu { grid-template-columns:1fr; } .app.zu aside { display:none; }
+  .tg { background:#fff; color:#222; border:2px solid rgba(0,0,0,.2); border-radius:6px; padding:6px 10px; font:600 13px system-ui,sans-serif; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.2); }
+  .tg:hover { background:#f2f2f2; }
+  .lbl { background:none; border:0; box-shadow:none; color:var(--muted); font:600 11px system-ui,sans-serif; white-space:nowrap; }
+  .lbl::before { display:none; }
+  #lb { position:fixed; inset:0; background:rgba(10,10,10,.94); display:none; z-index:2000; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
+  #lb.open { display:flex; } #lb img { max-width:94vw; max-height:84vh; border-radius:4px; }
+  #lb .bar { color:#ddd; font-size:13px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:center; padding:0 10px; }
+  #lb button { font:inherit; color:#eee; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25); border-radius:999px; padding:5px 12px; cursor:pointer; }
+  .nav { position:absolute; top:50%; transform:translateY(-50%); font-size:42px !important; background:none !important; border:0 !important; min-width:44px; min-height:60px; } .nav.p { left:8px; } .nav.n { right:8px; }
+  @media (max-width:760px) { .app { grid-template-columns:1fr; grid-template-rows:60vh auto; height:auto; } #map { height:60vh; } aside { border-left:0; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="map"></div>
+  <aside>
+    <h1>Fotokarte</h1>
+    <p class="sub">Wo die Reisefotos entstanden sind</p>
+    <div class="stats" id="stats"></div>
+    <div class="years" id="years"></div>
+    <h2>Orte</h2>
+    <div id="places"></div>
+    <h2 style="margin-top:18px">Ohne Ort</h2>
+    <p class="sub" style="margin-bottom:6px">Innenräume und Strände, die sich nicht eindeutig zuordnen lassen.</p>
+    <div class="grid" id="rest"></div>
+    <p class="sub" style="margin-top:16px">WhatsApp entfernt GPS-Daten beim Versenden. Die Orte wurden daher anhand der Sehenswürdigkeiten auf den Fotos bestimmt; gestrichelte Marker sind geschätzt. Kartendaten © Esri und OpenStreetMap.</p>
+  </aside>
+</div>
+<div id="lb"><button class="nav p" id="lbp" aria-label="Vorheriges Foto">‹</button><img id="lbi" alt=""><button class="nav n" id="lbn" aria-label="Nächstes Foto">›</button><div class="bar"><span id="lbt"></span><button id="lbx">Schließen ✕</button></div></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+{
+// n = Bildnummer, o = Ort, l = Land, la/lo = Koordinaten, g = geschätzt
+const P = [
+  { n: 1, o: "Rom – Kolosseum", l: "Italien", la: 41.8902, lo: 12.4922 },
+  { n: 3, o: "Totes Meer", l: "Israel", la: 31.200, lo: 35.362, g: 1 },
+  { n: 4, o: "Haifa – Bahai-Gärten", l: "Israel", la: 32.8143, lo: 34.9872 },
+  { n: 5, o: "Dortmund – Weihnachtsmarkt 2019", l: "Deutschland", la: 51.5136, lo: 7.4653 },
+  { n: 7, o: "Paris – Louvre", l: "Frankreich", la: 48.8606, lo: 2.3376 },
+  { n: 8, o: "Antalya – Kremlin-Palast-Hotel", l: "Türkei", la: 36.855, lo: 30.885, g: 1 },
+  { n: 9, o: "Rio de Janeiro – Cristo Redentor", l: "Brasilien", la: -22.9519, lo: -43.2105 },
+  { n: 11, o: "Plitvicer Seen – Großer Wasserfall", l: "Kroatien", la: 44.9026, lo: 15.6097, g: 1 },
+  { n: 14, o: "Bali – Tempel Ulun Danu Bratan", l: "Indonesien", la: -8.2752, lo: 115.1668 },
+  { n: 16, o: "La Digue", l: "Seychellen", la: -4.360, lo: 55.835, g: 1 },
+  { n: 17, o: "La Digue – Anse Source d'Argent", l: "Seychellen", la: -4.3707, lo: 55.8264 },
+  { n: 18, o: "La Digue – Anse Source d'Argent", l: "Seychellen", la: -4.3707, lo: 55.8264 },
+  { n: 20, o: "Kızılot – Calido Maris Hotel", l: "Türkei", la: 36.703, lo: 31.567 },
+  { n: 21, o: "Frankfurt – Flughafen", l: "Deutschland", la: 50.0379, lo: 8.5622 },
+  { n: 23, o: "Edinburgh – Scott Monument", l: "Schottland", la: 55.9524, lo: -3.1933 },
+  { n: 25, o: "Batumi – Herz am Strand", l: "Georgien", la: 41.6539, lo: 41.6322 },
+  { n: 26, o: "Vernazza – Cinque Terre", l: "Italien", la: 44.1350, lo: 9.6847 },
+  { n: 28, o: "Dubai – Miracle Garden", l: "VAE", la: 25.0603, lo: 55.2441, g: 1 },
+  { n: 29, o: "Dubai – Aquarium", l: "VAE", la: 25.1975, lo: 55.2796, g: 1 },
+  { n: 30, o: "Tulpenfelder", l: "Niederlande", la: 52.270, lo: 4.550, g: 1 },
+  { n: 32, o: "Samarkand – bei Nacht", l: "Usbekistan", la: 39.6547, lo: 66.9758, g: 1 },
+  { n: 33, o: "Samarkand – Schah-i-Sinda", l: "Usbekistan", la: 39.6630, lo: 66.9880 },
+  { n: 43, o: "Samarkand – Schah-i-Sinda", l: "Usbekistan", la: 39.6630, lo: 66.9880, g: 1 },
+  { n: 34, o: "Havanna – Cristo de La Habana", l: "Kuba", la: 23.1449, lo: -82.3521 },
+  { n: 36, o: "Antwerpen – Het Steen", l: "Belgien", la: 51.2227, lo: 4.3975 },
+  { n: 37, o: "Brügge", l: "Belgien", la: 51.2093, lo: 3.2247 },
+  { n: 38, o: "Brüssel – Atomium", l: "Belgien", la: 50.8949, lo: 4.3415 },
+  { n: 40, o: "Sardinien – Capo Testa", l: "Italien", la: 41.2420, lo: 9.1440, g: 1 },
+  { n: 44, o: "Buchara – Tschor Minor", l: "Usbekistan", la: 39.7756, lo: 64.4286 },
+  { n: 47, o: "Świebodzin – Christus-König-Statue", l: "Polen", la: 52.2401, lo: 15.5245 }
+];
+const REST = [2, 6, 10, 12, 13, 15, 19, 22, 24, 27, 31, 35, 39, 41, 42, 45, 46, 49, 50];
+const nn = n => String(n).padStart(2, "0");
+const foto = n => "fotos/" + nn(n) + ".jpg", vs = n => "vorschau/" + nn(n) + ".jpg";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const km = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+const HOME = [51.5136, 7.4653]; // Bezugspunkt für Entfernungen: Dortmund
+
+const map = L.map("map", { zoomControl: true, worldCopyJump: true, minZoom: 2 });
+const esri = (n, a) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, attribution: a });
+const streets = esri("World_Street_Map", "Karte &copy; Esri, HERE, Garmin, &copy; OpenStreetMap"), sat = esri("World_Imagery", "Bilder &copy; Esri, Maxar, Earthstar Geographics");
+const hybrid = L.layerGroup([esri("World_Imagery", "Bilder &copy; Esri, Maxar"), esri("Reference/World_Boundaries_and_Places", "Grenzen &copy; Esri")]);
+streets.addTo(map);
+L.control.layers({ "Karte": streets, "Satellit": sat, "Satellit mit Grenzen": hybrid }, null, { position: "topleft" }).addTo(map);
+
+const app = document.querySelector(".app"); let zu = false; try { zu = localStorage.getItem("fk-wa-zu") === "1"; } catch (e) {}
+const Tg = L.Control.extend({ options: { position: "topright" }, onAdd() { const b = L.DomUtil.create("button", "tg"); L.DomEvent.disableClickPropagation(b);
+  const upd = () => { app.classList.toggle("zu", zu); b.textContent = zu ? "☰ Orte & Länder" : "✕ Seitenleiste ausblenden"; setTimeout(() => map.invalidateSize(), 50); };
+  b.onclick = () => { zu = !zu; try { localStorage.setItem("fk-wa-zu", zu ? "1" : "0"); } catch (e) {} upd(); }; upd(); return b; } });
+new Tg().addTo(map);
+const cluster = L.markerClusterGroup({ maxClusterRadius: 60, showCoverageOnHover: false, spiderfyOnMaxZoom: true,
+  iconCreateFunction: c => { const m = c.getAllChildMarkers(); return L.divIcon({ html: `<div class="cl" style="background-image:url('${vs(m[m.length - 1].options.pt.n)}')"><i>${m.length}</i></div>`, className: "", iconSize: [54, 54] }); } });
+map.addLayer(cluster);
+
+// Großansicht
+const $ = id => document.getElementById(id);
+let view = [], cur = 0;
+function lb(list, i) { view = list; cur = i; show(); $("lb").classList.add("open"); }
+function show() { const p = view[cur]; $("lbi").src = foto(p.n); $("lbt").textContent = `${p.o ? p.o + (p.g ? " (geschätzt)" : "") + " · " : "Ohne Ort · "}${cur + 1}/${view.length}`; }
+$("lbx").onclick = () => $("lb").classList.remove("open");
+$("lbp").onclick = () => { cur = (cur - 1 + view.length) % view.length; show(); };
+$("lbn").onclick = () => { cur = (cur + 1) % view.length; show(); };
+$("lb").onclick = e => { if (e.target.id === "lb") $("lbx").click(); };
+document.addEventListener("keydown", e => { if (!$("lb").classList.contains("open")) return; if (e.key === "Escape") $("lbx").click(); if (e.key === "ArrowLeft") $("lbp").click(); if (e.key === "ArrowRight") $("lbn").click(); });
+
+let land_ = "Alle";
+function render() {
+  const list = P.filter(p => land_ === "Alle" || p.l === land_);
+  cluster.clearLayers();
+  list.forEach((p, i) => { const m = L.marker([p.la, p.lo], { pt: p, icon: L.divIcon({ html: `<div class="ph${p.g ? " g" : ""}" style="background-image:url('${vs(p.n)}')"></div>`, className: "", iconSize: [44, 44] }) });
+    m.bindPopup(`<div class="pop"><img src="${vs(p.n)}" alt=""><div>${esc(p.o)} · ${esc(p.l)}${p.g ? " · <em>geschätzt</em>" : ""}</div></div>`);
+    m.on("popupopen", e => e.popup.getElement().querySelector("img").onclick = () => lb(list, i)); cluster.addLayer(m); });
+  // Orte gruppieren (~ 25 km)
+  const groups = [];
+  for (const p of list) { let g = groups.find(g => km(g.la, g.lo, p.la, p.lo) < 25); if (!g) { g = { la: p.la, lo: p.lo, items: [] }; groups.push(g); } g.items.push(p); }
+  groups.forEach(g => { g.la = g.items.reduce((s, p) => s + p.la, 0) / g.items.length; g.lo = g.items.reduce((s, p) => s + p.lo, 0) / g.items.length; g.name = g.items[0].o.split(" – ")[0]; g.d = km(HOME[0], HOME[1], g.la, g.lo); });
+  groups.sort((a, b) => b.items.length - a.items.length || a.d - b.d);
+  $("places").innerHTML = groups.map((g, k) => `<div class="place" tabindex="0" data-k="${k}"><img src="${vs(g.items[0].n)}" alt=""><div><b>${esc(g.name)}</b><span>${g.items.length} Foto${g.items.length > 1 ? "s" : ""} · ${esc(g.items[0].l)} · ${Math.round(g.d).toLocaleString("de-DE")} km</span></div></div>`).join("") || '<p class="sub">Keine Fotos.</p>';
+  document.querySelectorAll(".place").forEach(el => { const go = () => { const g = groups[+el.dataset.k]; map.fitBounds(L.latLngBounds(g.items.map(p => [p.la, p.lo])).pad(.3), { maxZoom: 13 }); if (innerWidth <= 760) $("map").scrollIntoView({ behavior: "smooth" }); };
+    el.onclick = go; el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
+  const far = groups.reduce((m, g) => g.d > m.d ? g : m, { d: 0, name: "–" });
+  const nl = new Set(list.map(p => p.l)).size;
+  $("stats").innerHTML = `<div class="st"><b>${list.length}</b><span>Fotos mit Ort</span></div><div class="st"><b>${groups.length}</b><span>Orte in ${nl} ${nl === 1 ? "Land" : "Ländern"}</span></div>
+    <div class="st" style="grid-column:1/-1"><b>${Math.round(far.d).toLocaleString("de-DE")} km</b><span>am weitesten von Dortmund: ${esc(far.name)}</span></div>`;
+  if (list.length) map.fitBounds(L.latLngBounds(list.map(p => [p.la, p.lo])).pad(.15), { maxZoom: 11 }); else map.setView([30, 20], 2);
+}
+const lands = ["Alle", ...Object.entries(P.reduce((m, p) => (m[p.l] = (m[p.l] || 0) + 1, m), {})).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "de")).map(e => e[0])];
+function landsUi() { $("years").innerHTML = lands.map(y => `<button aria-pressed="${y === land_}">${esc(y)}</button>`).join(""); document.querySelectorAll("#years button").forEach(b => b.onclick = () => { land_ = b.textContent; landsUi(); render(); }); }
+const restList = REST.map(n => ({ n }));
+$("rest").innerHTML = restList.map((p, i) => `<img src="${vs(p.n)}" alt="Foto ohne Ort" data-i="${i}" loading="lazy">`).join("");
+$("rest").onclick = e => { const i = e.target.dataset && e.target.dataset.i; if (i != null) lb(restList, +i); };
+landsUi(); render();
+}
+</script>
+</body>
+</html>
